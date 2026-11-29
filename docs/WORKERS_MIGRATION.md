@@ -66,3 +66,23 @@ Repository Secrets：
 - 备份/恢复
 
 确认稳定后再停用旧 Pages 项目。
+
+## 构建脚本锚点维护（2026-11-29）
+
+`scripts/build-misub-worker.sh` 通过字符串替换给上游代码打 `/misub` 子路径补丁。
+上游改动会让锚点失配，使整个部署在 `Build MiSub Worker bundle` 步骤直接失败。
+
+历史事件：run #88（2026-11-28）失败，报 `patch anchor not found: index.html`。
+原因是上游 `dcd8bd4` 把 favicon 从 `/logo.png` 改到 `/src/assets/logo.png`，
+而脚本仍按旧字面量匹配。
+
+现行做法：
+
+- `index.html` 补丁改为锚定 `<link rel="icon" ...>` 标签本身，不再依赖具体 href 值；
+- 已存在 `<base>` 时显式报错，避免重复注入；
+- 找不到 icon 标签时显式失败，不做静默跳过；
+- 新增 `tests/scripts/test_worker_overlay_anchor.py` 覆盖新旧两种 favicon 写法。
+
+上游改版后若仍报 `patch anchor not found: <file>`，按同样思路把字面量锚点
+改成结构性匹配，并同步更新 `workers-overlay` 分支（该文件在 Fork Sync 的
+`OVERLAY_FILES` 白名单内，只改 `main` 会被次日覆盖）。
