@@ -137,11 +137,33 @@ replace_line(
     "        return window.location.origin + withAppBasePath('/' + props.token + '/' + identifier.value);",
 )
 
-replace_once(
-    "index.html",
-    '  <link rel="icon" type="image/png" href="/logo.png" />',
-    '  <base href="%BASE_URL%" />\n  <link rel="icon" type="image/png" href="%BASE_URL%logo.png" />',
-)
+def patch_index_html(path="index.html"):
+    """Inject <base href="%BASE_URL%"> and re-point the favicon through it.
+
+    Upstream has already moved the favicon href once (public/logo.png ->
+    /src/assets/logo.png in dcd8bd4). Matching that literal string made the
+    whole Worker build die with "patch anchor not found: index.html" on any
+    upstream churn, so anchor on the icon link tag itself instead.
+    """
+    p = Path(path)
+    lines = p.read_text().splitlines(keepends=True)
+
+    if any("<base " in line for line in lines):
+        raise SystemExit("base tag already present, refusing to double-inject: " + path)
+
+    icon_idx = None
+    for i, line in enumerate(lines):
+        if 'rel="icon"' in line and "href=" in line:
+            icon_idx = i
+            break
+    if icon_idx is None:
+        raise SystemExit("no <link rel=icon> tag found: " + path)
+
+    lines[icon_idx] = '  <link rel="icon" type="image/png" href="%BASE_URL%logo.png" />\n'
+    lines.insert(icon_idx, '  <base href="%BASE_URL%" />\n')
+    p.write_text("".join(lines))
+
+patch_index_html()
 PY
 
 rm -rf dist
